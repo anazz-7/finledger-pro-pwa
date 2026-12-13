@@ -8,8 +8,8 @@
     "node": ">=22.0.0"
   },
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js",
+    "start": "node scripts/local-server.js",
+    "dev": "node scripts/local-server.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

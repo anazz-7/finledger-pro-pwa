@@ -7,11 +7,7 @@ import {
   jsonResponse
 } from '../lib/sync-service.js';
 
-export function OPTIONS() {
-  return handleOptions();
-}
-
-export async function GET(request) {
+async function handleGet(request) {
   const startedAt = performance.now();
   let outcome = 'success';
 
@@ -45,7 +41,7 @@ export async function GET(request) {
   }
 }
 
-export async function PUT(request) {
+async function handlePut(request) {
   const startedAt = performance.now();
   let outcome = 'success';
 
@@ -63,7 +59,7 @@ export async function PUT(request) {
       );
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const vaultId = extractVaultId(request, body);
     const payloadState = body?.state || body;
     if (!payloadState || typeof payloadState !== 'object') {
@@ -85,3 +81,12 @@ export async function PUT(request) {
     metric('finledger.state.duration_ms', performance.now() - startedAt, { outcome, method: 'PUT' });
   }
 }
+
+export default {
+  async fetch(request) {
+    if (request.method === 'OPTIONS') return handleOptions();
+    if (request.method === 'GET') return handleGet(request);
+    if (request.method === 'PUT') return handlePut(request);
+    return jsonResponse({ ok: false, error: `Method ${request.method} not allowed` }, 405);
+  }
+};

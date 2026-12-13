@@ -5,14 +5,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-import { GET as healthGet } from '../api/health.js';
-import { GET as stateGet, PUT as statePut } from '../api/state.js';
-import { POST as syncPost } from '../api/sync.js';
-import {
-  DELETE as txDelete,
-  GET as txGet,
-  POST as txPost
-} from '../api/transactions.js';
+import healthRoute from '../api/health.js';
+import stateRoute from '../api/state.js';
+import syncRoute from '../api/sync.js';
+import txRoute from '../api/transactions.js';
 import {
   authorizeRequest,
   extractVaultId,
@@ -20,7 +16,7 @@ import {
   sanitizeVaultId,
   sanitizeWorkspaceSettings
 } from '../lib/sync-service.js';
-import { createAppServer } from '../server.js';
+import { createAppServer } from '../scripts/local-server.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -107,27 +103,30 @@ test('extractVaultId resolves query, header, and body precedence', () => {
   assert.equal(extractVaultId(req1, { vaultId: 'Store_C' }), 'store_c');
 });
 
-test('API routes gracefully report unconfigured MongoDB without crashing', async () => {
+test('API routes use Vercel fetch export, reject unsupported methods, and report unconfigured MongoDB', async () => {
   const prevUri = process.env.MONGODB_URI;
   const prevKey = process.env.FINLEDGER_SYNC_KEY;
   try {
     delete process.env.MONGODB_URI;
     delete process.env.FINLEDGER_SYNC_KEY;
 
-    const healthRes = await healthGet(new Request('http://localhost/api/health'));
+    const healthRes = await healthRoute.fetch(new Request('http://localhost/api/health'));
     assert.equal(healthRes.status, 200);
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.configured, false);
     assert.equal(healthJson.connected, false);
 
+    const methodRes = await syncRoute.fetch(new Request('http://localhost/api/sync', { method: 'GET' }));
+    assert.equal(methodRes.status, 405);
+
     for (const call of [
-      stateGet(new Request('http://localhost/api/state')),
-      statePut(new Request('http://localhost/api/state', { method: 'PUT', body: '{}' })),
-      syncPost(new Request('http://localhost/api/sync', { method: 'POST', body: '{}' })),
-      txGet(new Request('http://localhost/api/transactions')),
-      txPost(new Request('http://localhost/api/transactions', { method: 'POST', body: '{}' })),
-      txDelete(new Request('http://localhost/api/transactions?id=t1', { method: 'DELETE' }))
+      stateRoute.fetch(new Request('http://localhost/api/state')),
+      stateRoute.fetch(new Request('http://localhost/api/state', { method: 'PUT', body: '{}' })),
+      syncRoute.fetch(new Request('http://localhost/api/sync', { method: 'POST', body: '{}' })),
+      txRoute.fetch(new Request('http://localhost/api/transactions')),
+      txRoute.fetch(new Request('http://localhost/api/transactions', { method: 'POST', body: '{}' })),
+      txRoute.fetch(new Request('http://localhost/api/transactions?id=t1', { method: 'DELETE' }))
     ]) {
       const res = await call;
       assert.equal(res.status, 503);
@@ -141,7 +140,7 @@ test('API routes gracefully report unconfigured MongoDB without crashing', async
   }
 });
 
-test('Local HTTP server serves static PWA assets and API routes cleanly', async () => {
+test('Local HTTP server serves static PWA assets from public/ and API routes cleanly', async () => {
   const prevUri = process.env.MONGODB_URI;
   delete process.env.MONGODB_URI;
 
@@ -181,10 +180,9 @@ test('Local HTTP server serves static PWA assets and API routes cleanly', async 
   }
 });
 
-test('index.html inline script parses cleanly and preserves all original features, data, and theme', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+test('public/index.html inline script parses cleanly and preserves all original features, data, and theme', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
-  // Verify Obsidian & Champagne Gold Executive Theme CSS variables are preserved
   for (const token of [
     '--bg: #09090b',
     '--surface: #111114',
@@ -196,7 +194,6 @@ test('index.html inline script parses cleanly and preserves all original feature
     assert.ok(html.includes(token), `Missing theme token: ${token}`);
   }
 
-  // Verify original business sample data and DOM IDs are preserved
   for (const marker of [
     'Barakkath Agencies',
     'BM Super Mart',
@@ -221,11 +218,10 @@ test('index.html inline script parses cleanly and preserves all original feature
     assert.ok(html.includes(marker), `Missing required marker: ${marker}`);
   }
 
-  // Parse inline JS syntax using vm.Script (syntax check without DOM execution)
   const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(scriptMatch && scriptMatch[1], 'Inline <script> not found in index.html');
+  assert.ok(scriptMatch && scriptMatch[1], 'Inline <script> not found in public/index.html');
   assert.doesNotThrow(() => {
-    new vm.Script(scriptMatch[1], { filename: 'index.html' });
+    new vm.Script(scriptMatch[1], { filename: 'public/index.html' });
   });
 });
 
@@ -364,14 +360,12 @@ test('Full MongoDB API sync, CRUD, tombstones, and state lifecycle', async () =>
       indexesReady: true
     };
 
-    // 1. Health reports connected
-    const hRes = await healthGet(new Request('http://localhost/api/health?vaultId=biz-group'));
+    const hRes = await healthRoute.fetch(new Request('http://localhost/api/health?vaultId=biz-group'));
     assert.equal(hRes.status, 200);
     const hJson = await hRes.json();
     assert.equal(hJson.connected, true);
     assert.equal(hJson.hasRemoteVault, false);
 
-    // 2. Initial sync bootstraps empty vault from initialState
     const seedState = {
       businesses: [{ id: 'b1', name: 'Barakkath Agencies', type: 'Wholesale Distribution', location: 'Periyakulam', gstin: '' }],
       monthlyBudgetCap: 1500000,
@@ -379,7 +373,7 @@ test('Full MongoDB API sync, CRUD, tombstones, and state lifecycle', async () =>
         { id: 't1', business: 'Barakkath Agencies', type: 'income', category: 'Wholesale Sales', amount: 100000, gst: 5, mode: 'UPI / Bank', date: '2026-12-04', note: 'Seed' }
       ]
     };
-    const sync1 = await syncPost(
+    const sync1 = await syncRoute.fetch(
       new Request('http://localhost/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -391,8 +385,7 @@ test('Full MongoDB API sync, CRUD, tombstones, and state lifecycle', async () =>
     assert.equal(sync1Json.exists, true);
     assert.equal(sync1Json.state.transactions.length, 1);
 
-    // 3. Single transaction POST (create) and PUT (edit)
-    const createRes = await txPost(
+    const createRes = await txRoute.fetch(
       new Request('http://localhost/api/transactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -414,15 +407,13 @@ test('Full MongoDB API sync, CRUD, tombstones, and state lifecycle', async () =>
     );
     assert.equal(createRes.status, 200);
 
-    // 4. Filter query GET /api/transactions?mode=Cash
-    const listRes = await txGet(new Request('http://localhost/api/transactions?vaultId=biz-group&mode=Cash'));
+    const listRes = await txRoute.fetch(new Request('http://localhost/api/transactions?vaultId=biz-group&mode=Cash'));
     assert.equal(listRes.status, 200);
     const listJson = await listRes.json();
     assert.equal(listJson.count, 1);
     assert.equal(listJson.transactions[0].id, 't2');
 
-    // 5. Offline-style sync with upsert edit + delete tombstone
-    const sync2 = await syncPost(
+    const sync2 = await syncRoute.fetch(
       new Request('http://localhost/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -452,8 +443,7 @@ test('Full MongoDB API sync, CRUD, tombstones, and state lifecycle', async () =>
     assert.equal(sync2Json.state.transactions[0].id, 't2');
     assert.equal(sync2Json.state.transactions[0].amount, 5200);
 
-    // 6. State GET reflects updated canonical snapshot
-    const stateRes = await stateGet(new Request('http://localhost/api/state?vaultId=biz-group'));
+    const stateRes = await stateRoute.fetch(new Request('http://localhost/api/state?vaultId=biz-group'));
     assert.equal(stateRes.status, 200);
     const stateJson = await stateRes.json();
     assert.equal(stateJson.state.transactions.length, 1);

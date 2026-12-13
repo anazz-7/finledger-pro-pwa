@@ -12,11 +12,7 @@ import {
   jsonResponse
 } from '../lib/sync-service.js';
 
-export function OPTIONS() {
-  return handleOptions();
-}
-
-export async function GET(request) {
+async function handleGet(request) {
   const startedAt = performance.now();
   let outcome = 'success';
 
@@ -63,7 +59,11 @@ async function handleUpsert(request, method) {
       return jsonResponse({ ok: false, configured: false, error: 'MONGODB_URI is not configured.' }, 503);
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      outcome = 'invalid';
+      return jsonResponse({ ok: false, error: 'Invalid transaction JSON body' }, 400);
+    }
     const vaultId = extractVaultId(request, body);
     const saved = await upsertSingleTransaction(vaultId, body?.transaction || body);
     return jsonResponse({ ok: true, vaultId, transaction: saved }, 200);
@@ -80,15 +80,7 @@ async function handleUpsert(request, method) {
   }
 }
 
-export async function POST(request) {
-  return handleUpsert(request, 'POST');
-}
-
-export async function PUT(request) {
-  return handleUpsert(request, 'PUT');
-}
-
-export async function DELETE(request) {
+async function handleDelete(request) {
   const startedAt = performance.now();
   let outcome = 'success';
 
@@ -120,3 +112,14 @@ export async function DELETE(request) {
     metric('finledger.transactions.duration_ms', performance.now() - startedAt, { outcome, method: 'DELETE' });
   }
 }
+
+export default {
+  async fetch(request) {
+    if (request.method === 'OPTIONS') return handleOptions();
+    if (request.method === 'GET') return handleGet(request);
+    if (request.method === 'POST') return handleUpsert(request, 'POST');
+    if (request.method === 'PUT') return handleUpsert(request, 'PUT');
+    if (request.method === 'DELETE') return handleDelete(request);
+    return jsonResponse({ ok: false, error: `Method ${request.method} not allowed` }, 405);
+  }
+};

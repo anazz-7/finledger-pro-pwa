@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 
 /**
- * Load .env and .env.local if present (without overriding existing shell env vars).
+ * Load .env and .env.local from project root if present (without overriding existing env vars).
  */
 function loadEnvFiles() {
   for (const envName of ['.env', '.env.local']) {
-    const filePath = path.join(__dirname, envName);
+    const filePath = path.join(ROOT_DIR, envName);
     if (!fs.existsSync(filePath)) continue;
     const content = fs.readFileSync(filePath, 'utf8');
     for (const rawLine of content.split(/\r?\n/)) {
@@ -34,18 +36,18 @@ function loadEnvFiles() {
 loadEnvFiles();
 
 const [{ closeMongo }, healthRoute, stateRoute, syncRoute, txRoute] = await Promise.all([
-  import('./lib/mongo.js'),
-  import('./api/health.js'),
-  import('./api/state.js'),
-  import('./api/sync.js'),
-  import('./api/transactions.js')
+  import('../lib/mongo.js'),
+  import('../api/health.js'),
+  import('../api/state.js'),
+  import('../api/sync.js'),
+  import('../api/transactions.js')
 ]);
 
 const API_ROUTES = {
-  '/api/health': healthRoute,
-  '/api/state': stateRoute,
-  '/api/sync': syncRoute,
-  '/api/transactions': txRoute
+  '/api/health': healthRoute.default,
+  '/api/state': stateRoute.default,
+  '/api/sync': syncRoute.default,
+  '/api/transactions': txRoute.default
 };
 
 const STATIC_FILES = {
@@ -74,15 +76,8 @@ export function createAppServer() {
       const url = new URL(req.url || '/', `http://${host}`);
       const pathname = url.pathname;
 
-      const routeModule = API_ROUTES[pathname];
-      if (routeModule) {
-        const handler = routeModule[req.method || 'GET'];
-        if (!handler) {
-          res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8' });
-          res.end(JSON.stringify({ ok: false, error: `Method ${req.method} not allowed` }));
-          return;
-        }
-
+      const routeHandler = API_ROUTES[pathname];
+      if (routeHandler && typeof routeHandler.fetch === 'function') {
         const body = await readNodeRequestBody(req);
         const headers = new Headers();
         for (const [k, v] of Object.entries(req.headers)) {
@@ -95,7 +90,7 @@ export function createAppServer() {
           body
         });
 
-        const webResponse = await handler(webRequest);
+        const webResponse = await routeHandler.fetch(webRequest);
         const respHeaders = {};
         webResponse.headers.forEach((value, key) => {
           respHeaders[key] = value;
@@ -109,7 +104,7 @@ export function createAppServer() {
 
       const staticEntry = STATIC_FILES[pathname];
       if (staticEntry) {
-        const targetPath = path.join(__dirname, staticEntry.file);
+        const targetPath = path.join(PUBLIC_DIR, staticEntry.file);
         const content = await fs.promises.readFile(targetPath);
         res.writeHead(200, {
           'Content-Type': staticEntry.type,
