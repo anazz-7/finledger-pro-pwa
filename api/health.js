@@ -1,4 +1,4 @@
-import { pingMongo } from '../lib/mongo.js';
+import { formatMongoError, pingMongo } from '../lib/mongo.js';
 import {
   authorizeRequest,
   extractVaultId,
@@ -31,7 +31,7 @@ export default {
           configured: true,
           connected: false,
           vaultId,
-          error: error?.message || 'Unable to connect to MongoDB'
+          error: formatMongoError(error)
         },
         503
       );

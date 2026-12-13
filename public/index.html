@@ -1062,20 +1062,23 @@
 
     .toast {
       position: fixed;
-      top: 68px;
+      bottom: calc(76px + env(safe-area-inset-bottom));
       left: 50%;
-      transform: translate(-50%, -8px);
+      transform: translate(-50%, 10px);
       background: var(--surface-elevated);
       color: var(--text);
       border: 1px solid var(--gold-border);
-      padding: 8px 16px;
-      border-radius: 99px;
+      padding: 10px 18px;
+      border-radius: 14px;
       font-size: 12px;
       font-weight: 700;
-      z-index: 60;
+      line-height: 1.35;
+      max-width: min(92vw, 480px);
+      text-align: center;
+      z-index: 80;
       opacity: 0;
       pointer-events: none;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
       transition: opacity 0.22s ease, transform 0.25s var(--ease-out-expo);
     }
 
@@ -1100,6 +1103,7 @@
       .bottom-nav { display: none; }
       .main { padding-bottom: 32px; }
       .cards-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .toast { bottom: 24px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -1529,6 +1533,7 @@
           <div id="mongoSetupHint" class="setup-hint hidden">
             <strong>MongoDB Connection Setup:</strong> Add your connection string to <code>.env.local</code> (local Node server) or Vercel Project Environment Variables as <code>MONGODB_URI</code>, then click <strong>Test Connection</strong> or <strong>Refresh</strong>. Your offline IndexedDB data stays safe in the meantime.
           </div>
+          <div id="mongoErrorBanner" class="setup-hint hidden" style="border-color:var(--rose-border);color:var(--rose);"></div>
         </div>
       </details>
     </section>
@@ -2231,6 +2236,7 @@
         const txt = document.getElementById('syncStatusText');
         const badge = document.getElementById('mongoPanelBadge');
         const hint = document.getElementById('mongoSetupHint');
+        const errBanner = document.getElementById('mongoErrorBanner');
         const pending = this.pendingCount();
 
         if (dot && txt) {
@@ -2248,7 +2254,7 @@
             txt.textContent = 'Offline Vault · Setup DB';
           } else {
             dot.classList.add('offline');
-            txt.textContent = 'Offline Vault';
+            txt.textContent = syncState.configured ? 'Sync Error · Tap Info' : 'Offline Vault';
           }
         }
 
@@ -2258,13 +2264,21 @@
             syncing: 'SYNCING',
             queued: `QUEUED (${pending})`,
             unconfigured: 'SETUP NEEDED',
-            offline: 'OFFLINE'
+            offline: syncState.configured ? 'ERROR' : 'OFFLINE'
           };
           badge.textContent = map[syncState.status] || 'OFFLINE';
         }
 
         if (hint) {
           hint.classList.toggle('hidden', syncState.configured !== false);
+        }
+
+        if (errBanner) {
+          const showErr = Boolean(syncState.lastError && syncState.configured !== false && syncState.status !== 'connected');
+          errBanner.classList.toggle('hidden', !showErr);
+          if (showErr) {
+            errBanner.innerHTML = `<strong>Connection Notice:</strong> ${escapeHtml(syncState.lastError)}`;
+          }
         }
 
         renderMongoStatusCards();

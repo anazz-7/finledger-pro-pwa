@@ -9,6 +9,7 @@ import healthRoute from '../api/health.js';
 import stateRoute from '../api/state.js';
 import syncRoute from '../api/sync.js';
 import txRoute from '../api/transactions.js';
+import { formatMongoError, isMongoConfigured } from '../lib/mongo.js';
 import {
   authorizeRequest,
   extractVaultId,
@@ -344,6 +345,25 @@ function createInMemoryMongoClient() {
     async close() {}
   };
 }
+
+test('formatMongoError translates Atlas SSL alert 80 and isMongoConfigured strips quotes', () => {
+  const friendly = formatMongoError(
+    new Error('80AEB4C6347F0000:error:0A000438:SSL routines:ssl3_read_bytes:tlsv1 alert internal error:ssl/record/rec_layer_s3.c:918:SSL alert number 80')
+  );
+  assert.ok(friendly.includes('0.0.0.0/0'));
+  assert.ok(friendly.includes('Network Access'));
+
+  const prev = process.env.MONGODB_URI;
+  try {
+    process.env.MONGODB_URI = '""';
+    assert.equal(isMongoConfigured(), false);
+    process.env.MONGODB_URI = '"mongodb+srv://u:p@example.mongodb.net"';
+    assert.equal(isMongoConfigured(), true);
+  } finally {
+    if (prev === undefined) delete process.env.MONGODB_URI;
+    else process.env.MONGODB_URI = prev;
+  }
+});
 
 test('Full MongoDB API sync, CRUD, tombstones, and state lifecycle', async () => {
   const prevUri = process.env.MONGODB_URI;

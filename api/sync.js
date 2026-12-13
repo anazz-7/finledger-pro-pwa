@@ -1,5 +1,5 @@
 import { metric } from '@vercel/functions';
-import { isMongoConfigured, syncVault } from '../lib/mongo.js';
+import { formatMongoError, isMongoConfigured, syncVault } from '../lib/mongo.js';
 import {
   authorizeRequest,
   extractVaultId,
@@ -43,7 +43,7 @@ export default {
       outcome = 'error';
       console.error('POST /api/sync failed:', error);
       return jsonResponse(
-        { ok: false, configured: isMongoConfigured(), error: error?.message || 'Sync failed' },
+        { ok: false, configured: isMongoConfigured(), error: formatMongoError(error) },
         500
       );
     } finally {

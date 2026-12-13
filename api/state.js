@@ -1,5 +1,5 @@
 import { metric } from '@vercel/functions';
-import { getVaultSnapshot, isMongoConfigured, replaceVaultSnapshot } from '../lib/mongo.js';
+import { formatMongoError, getVaultSnapshot, isMongoConfigured, replaceVaultSnapshot } from '../lib/mongo.js';
 import {
   authorizeRequest,
   extractVaultId,
@@ -32,7 +32,7 @@ async function handleGet(request) {
     outcome = 'error';
     console.error('GET /api/state failed:', error);
     return jsonResponse(
-      { ok: false, configured: isMongoConfigured(), error: error?.message || 'Failed to read state' },
+      { ok: false, configured: isMongoConfigured(), error: formatMongoError(error) },
       500
     );
   } finally {
@@ -73,7 +73,7 @@ async function handlePut(request) {
     outcome = 'error';
     console.error('PUT /api/state failed:', error);
     return jsonResponse(
-      { ok: false, configured: isMongoConfigured(), error: error?.message || 'Failed to save state' },
+      { ok: false, configured: isMongoConfigured(), error: formatMongoError(error) },
       500
     );
   } finally {

@@ -1,5 +1,6 @@
 import { metric } from '@vercel/functions';
 import {
+  formatMongoError,
   isMongoConfigured,
   listTransactions,
   removeSingleTransaction,
@@ -38,7 +39,7 @@ async function handleGet(request) {
   } catch (error) {
     outcome = 'error';
     console.error('GET /api/transactions failed:', error);
-    return jsonResponse({ ok: false, error: error?.message || 'Failed to fetch transactions' }, 500);
+    return jsonResponse({ ok: false, error: formatMongoError(error) }, 500);
   } finally {
     metric('finledger.transactions.requests', 1, { outcome, method: 'GET' });
     metric('finledger.transactions.duration_ms', performance.now() - startedAt, { outcome, method: 'GET' });
@@ -71,7 +72,7 @@ async function handleUpsert(request, method) {
     outcome = error?.code === 'INVALID_PAYLOAD' ? 'invalid' : 'error';
     console.error(`${method} /api/transactions failed:`, error);
     return jsonResponse(
-      { ok: false, error: error?.message || 'Failed to save transaction' },
+      { ok: false, error: formatMongoError(error) },
       error?.code === 'INVALID_PAYLOAD' ? 400 : 500
     );
   } finally {
@@ -104,7 +105,7 @@ async function handleDelete(request) {
     outcome = error?.code === 'INVALID_PAYLOAD' ? 'invalid' : 'error';
     console.error('DELETE /api/transactions failed:', error);
     return jsonResponse(
-      { ok: false, error: error?.message || 'Failed to delete transaction' },
+      { ok: false, error: formatMongoError(error) },
       error?.code === 'INVALID_PAYLOAD' ? 400 : 500
     );
   } finally {
