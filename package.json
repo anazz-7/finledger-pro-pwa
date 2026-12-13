@@ -1,0 +1,19 @@
+{
+  "name": "finledger-pro-pwa",
+  "version": "5.2.0",
+  "description": "FinLedger Pro — Multi-Business P&L & Expense Tracker PWA with MongoDB Cloud Sync",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.13.0",
+    "mongodb": "^6.18.0"
+  }
+}

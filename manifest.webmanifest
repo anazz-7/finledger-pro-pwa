@@ -1,0 +1,33 @@
+{
+  "name": "FinLedger Pro — Private Business Ledger",
+  "short_name": "FinLedger",
+  "description": "Offline-first multi-business Profit & Loss and expense tracker PWA.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192 512x512 any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Log Income",
+      "short_name": "+ Income",
+      "url": "./index.html?action=income",
+      "icons": [{ "src": "./icon.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Quick Log Expense",
+      "short_name": "- Expense",
+      "url": "./index.html?action=expense",
+      "icons": [{ "src": "./icon.svg", "sizes": "192x192" }]
+    }
+  ]
+}
